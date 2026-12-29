@@ -1,0 +1,55 @@
+
+name: APK Android
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar arquivos
+        uses: actions/checkout@v4
+
+      - name: Extrair projeto ZIP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          ZIP=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo "Arquivo ZIP não encontrado!"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+          cp -a extracted/. .
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Preparar bibliotecas
+        run: |
+          cd app/src/main/assets
+          for u in $(grep -o 'https://c[^"]*\.js' index.html); do
+            curl -fsSL "$u" -o "$(basename "$u")"
+            sed -i "s#$u#$(basename "$u")#" index.html
+          done
+
+      - name: Gerar APK
+        run: gradle assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jogo-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
